@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Image Segmentation | K-Means with MLflow</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-dark: #4338ca;
+            --secondary: #10b981;
+            --accent: #f59e0b;
+        }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8ec 100%);
+            min-height: 100vh;
+        }
+        
+        .gradient-header {
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #a855f7 100%);
+        }
+        
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .card:hover {
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
+        }
+        
+        .drop-zone {
+            border: 3px dashed #cbd5e1;
+            border-radius: 16px;
+            transition: all 0.3s ease;
+            background: linear-gradient(135deg, #fafafa 0%, #f5f5f5 100%);
+        }
+        
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--primary);
+            background: linear-gradient(135deg, #eef2ff 0%, #e0e7ff 100%);
+            transform: scale(1.01);
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            transition: all 0.3s;
+            border: none;
+            cursor: pointer;
+        }
+        
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(79, 70, 229, 0.4);
+        }
+        
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .btn-secondary {
+            background: linear-gradient(135deg, var(--secondary) 0%, #059669 100%);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .btn-secondary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(16, 185, 129, 0.4);
+        }
+        
+        .metric-card {
+            border-radius: 12px;
+            padding: 20px;
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+        }
+        
+        .metric-gradient-1 { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .metric-gradient-2 { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .metric-gradient-3 { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+        .metric-gradient-4 { background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); }
+        
+        .loader {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #e5e7eb;
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .image-preview {
+            max-height: 300px;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #f8fafc;
+        }
+        
+        .image-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        
+        .color-swatch {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            border: 3px solid white;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+        }
+        
+        .range-slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: #e5e7eb;
+            outline: none;
+        }
+        
+        .range-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--primary);
+            cursor: pointer;
+            box-shadow: 0 2px 8px rgba(79, 70, 229, 0.4);
+        }
+        
+        .sample-image {
+            width: 80px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 3px solid transparent;
+            transition: all 0.2s;
+        }
+        
+        .sample-image:hover {
+            border-color: var(--primary);
+            transform: scale(1.05);
+        }
+        
+        .sample-image.selected {
+            border-color: var(--secondary);
+        }
+        
+        .tab-btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        
+        .tab-btn.active {
+            background: var(--primary);
+            color: white;
+        }
+        
+        .progress-bar {
+            height: 8px;
+            border-radius: 4px;
+            background: #e5e7eb;
+            overflow: hidden;
+        }
+        
+        .progress-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.3s ease;
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.5s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .tooltip {
+            position: relative;
+        }
+        
+        .tooltip:hover::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 12px;
+            background: #1f2937;
+            color: white;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <header class="gradient-header text-white shadow-lg">
+        <div class="container mx-auto px-6 py-5">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="bg-white/20 p-3 rounded-xl">
+                        <i class="fas fa-object-group text-2xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold">Image Segmentation</h1>
+                        <p class="text-purple-200 text-sm">K-Means Clustering with MLflow Tracking</p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="bg-white/20 px-4 py-2 rounded-full text-sm flex items-center space-x-2">
+                        <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
+                        <span>API Online</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-6 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Panel -->
+            <div class="lg:col-span-4 space-y-6">
+                
+                <!-- Upload Card -->
+                <div class="card p-6">
+                    <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                        <i class="fas fa-cloud-upload-alt text-indigo-500 mr-2"></i>
+                        Upload Image
+                    </h2>
+                    
+                    <div id="dropZone" class="drop-zone p-8 text-center cursor-pointer mb-4">
+                        <i class="fas fa-image text-5xl text-gray-300 mb-4"></i>
+                        <p class="text-gray-600 font-medium">Drag & drop your image here</p>
+                        <p class="text-gray-400 text-sm mt-1">or click to browse</p>
+                        <p class="text-gray-400 text-xs mt-2">Supports: PNG, JPG, JPEG, BMP</p>
+                        <input type="file" id="fileInput" accept="image/*" class="hidden">
+                    </div>
+                    
+                    <!-- Preview -->
+                    <div id="previewContainer" class="hidden mb-4">
+                        <p class="text-sm font-medium text-gray-600 mb-2">Selected Image:</p>
+                        <div class="image-preview border">
+                            <img id="previewImage" src="" alt="Preview">
+                        </div>
+                        <p id="imageInfo" class="text-xs text-gray-400 mt-2"></p>
+                    </div>
+                    
+                    <!-- Sample Images -->
+                    <div class="border-t pt-4">
+                        <p class="text-sm font-medium text-gray-600 mb-3">
+                            <i class="fas fa-images mr-1"></i> Sample Images:
+                        </p>
+                        <div id="sampleImagesContainer" class="flex flex-wrap gap-2">
+                            <div class="sample-image bg-gray-100 flex items-center justify-center" 
+                                 onclick="loadSklearnImage('china')" title="China Temple">
+                                <i class="fas fa-landmark text-gray-400"></i>
+                            </div>
+                            <div class="sample-image bg-gray-100 flex items-center justify-center"
+                                 onclick="loadSklearnImage('flower')" title="Flower">
+                                <i class="fas fa-spa text-gray-400"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Settings Card -->
+                <div class="card p-6">
+                    <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                        <i class="fas fa-sliders-h text-indigo-500 mr-2"></i>
+                        Settings
+                    </h2>
+                    
+                    <div class="space-y-5">
+                        <!-- Number of Clusters -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">
+                                Number of Segments (K)
+                                <span class="tooltip ml-1 text-gray-400 cursor-help" 
+                                      data-tooltip="More segments = more detail">
+                                    <i class="fas fa-info-circle"></i>
+                                </span>
+                            </label>
+                            <input type="range" id="nClusters" min="2" max="12" value="4" 
+                                   class="range-slider">
+                            <div class="flex justify-between text-xs text-gray-500 mt-2">
+                                <span>2</span>
+                                <span class="text-lg font-bold text-indigo-600" id="nClustersValue">4</span>
+                                <span>12</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Preprocessing -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">
+                                Preprocessing
+                            </label>
+                            <select id="preprocessing" 
+                                    class="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                                <option value="enhance">Enhance Contrast</option>
+                                <option value="normalize">Normalize</option>
+                                <option value="none">None</option>
+                            </select>
+                        </div>
+                        
+                        <!-- MLflow Toggle -->
+                        <div class="flex items-center justify-between bg-gray-50 p-3 rounded-lg">
+                            <div class="flex items-center">
+                                <i class="fas fa-chart-line text-indigo-500 mr-2"></i>
+                                <div>
+                                    <span class="text-sm font-medium text-gray-700">Track with MLflow</span>
+                                    <span id="mlflowStatus" class="ml-2 text-xs px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">Checking...</span>
+                                </div>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="trackMlflow" checked class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:ring-2 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                            </label>
+                        </div>
+                        
+                        <!-- Buttons -->
+                        <button id="segmentBtn" class="btn-primary w-full" disabled>
+                            <i class="fas fa-magic mr-2"></i>
+                            Run Segmentation
+                        </button>
+                        
+                        <button id="findOptimalKBtn" class="btn-secondary w-full" disabled>
+                            <i class="fas fa-search mr-2"></i>
+                            Find Optimal K
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Model Management -->
+                <div class="card p-6">
+                    <h2 class="text-lg font-bold text-gray-800 mb-4 flex items-center">
+                        <i class="fas fa-database text-indigo-500 mr-2"></i>
+                        Model Management
+                    </h2>
+                    
+                    <button id="saveModelBtn" class="w-full bg-purple-600 text-white py-2.5 rounded-lg font-medium hover:bg-purple-700 transition mb-4" disabled>
+                        <i class="fas fa-save mr-2"></i>
+                        Save Model
+                    </button>
+                    
+                    <div id="savedModelsList" class="space-y-2 text-sm">
+                        <p class="text-gray-400 text-center py-2">No saved models</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Panel - Results -->
+            <div class="lg:col-span-8 space-y-6">
+                
+                <!-- Loading -->
+                <div id="loadingSection" class="card p-12 text-center hidden">
+                    <div class="loader mx-auto mb-4"></div>
+                    <p class="text-gray-600 font-medium">Processing image...</p>
+                    <p class="text-gray-400 text-sm mt-1">This may take a few seconds</p>
+                </div>
+                
+                <!-- Results -->
+                <div id="resultsSection" class="hidden fade-in">
+                    
+                    <!-- Metrics Cards -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="metric-card metric-gradient-1">
+                            <p class="text-xs opacity-80 mb-1">Silhouette Score</p>
+                            <p id="metricSilhouette" class="text-2xl font-bold">-</p>
+                            <p class="text-xs opacity-60 mt-1">↑ Higher is better</p>
+                        </div>
+                        <div class="metric-card metric-gradient-2">
+                            <p class="text-xs opacity-80 mb-1">Davies-Bouldin</p>
+                            <p id="metricDaviesBouldin" class="text-2xl font-bold">-</p>
+                            <p class="text-xs opacity-60 mt-1">↓ Lower is better</p>
+                        </div>
+                        <div class="metric-card metric-gradient-3">
+                            <p class="text-xs opacity-80 mb-1">Calinski-Harabasz</p>
+                            <p id="metricCalinski" class="text-2xl font-bold">-</p>
+                            <p class="text-xs opacity-60 mt-1">↑ Higher is better</p>
+                        </div>
+                        <div class="metric-card metric-gradient-4">
+                            <p class="text-xs opacity-80 mb-1">Segments</p>
+                            <p id="metricSegments" class="text-2xl font-bold">-</p>
+                            <p class="text-xs opacity-60 mt-1">Detected regions</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Image Comparison -->
+                    <div class="card p-6 mb-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-4">
+                            <i class="fas fa-columns text-indigo-500 mr-2"></i>
+                            Comparison
+                        </h3>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600 mb-2">Original</p>
+                                <div class="image-preview border">
+                                    <img id="resultOriginal" src="" alt="Original">
+                                </div>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-gray-600 mb-2">Segmented</p>
+                                <div class="image-preview border">
+                                    <img id="resultSegmented" src="" alt="Segmented">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Full Visualization -->
+                    <div class="card p-6 mb-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-4">
+                            <i class="fas fa-chart-pie text-indigo-500 mr-2"></i>
+                            Detailed Analysis
+                        </h3>
+                        <div class="border rounded-xl overflow-hidden">
+                            <img id="resultVisualization" src="" alt="Visualization" class="w-full">
+                        </div>
+                    </div>
+                    
+                    <!-- Cluster Colors & Distribution -->
+                    <div class="card p-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-4">
+                            <i class="fas fa-palette text-indigo-500 mr-2"></i>
+                            Segment Colors & Distribution
+                        </h3>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div>
+                                <p class="text-sm font-medium text-gray-600 mb-3">Color Palette</p>
+                                <div id="clusterColorsContainer" class="flex flex-wrap gap-3">
+                                    <!-- Populated by JS -->
+                                </div>
+                            </div>
+                            <div>
+                                <p class="text-sm font-medium text-gray-600 mb-3">Coverage</p>
+                                <div id="segmentDistribution" class="space-y-2">
+                                    <!-- Populated by JS -->
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- MLflow Run ID -->
+                        <div id="mlflowInfo" class="mt-4 pt-4 border-t hidden">
+                            <div class="flex items-center justify-between">
+                                <p class="text-xs text-gray-500">
+                                    <i class="fas fa-chart-line mr-1 text-green-500"></i>
+                                    MLflow Run ID: <code id="mlflowRunId" class="bg-gray-100 px-2 py-1 rounded text-indigo-600"></code>
+                                </p>
+                                <button onclick="viewMlflowRuns()" class="text-xs text-indigo-600 hover:underline">
+                                    View All Runs
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div id="mlflowNotTracked" class="mt-4 pt-4 border-t hidden">
+                            <p class="text-xs text-gray-400">
+                                <i class="fas fa-info-circle mr-1"></i>
+                                MLflow tracking was disabled for this run
+                            </p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Optimal K Results -->
+                <div id="optimalKSection" class="card p-6 hidden fade-in">
+                    <h3 class="text-lg font-bold text-gray-800 mb-4">
+                        <i class="fas fa-search text-green-500 mr-2"></i>
+                        Optimal K Analysis
+                    </h3>
+                    <div id="optimalKResults">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+                
+                <!-- Welcome Message -->
+                <div id="welcomeSection" class="card p-12 text-center">
+                    <div class="bg-indigo-100 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <i class="fas fa-object-group text-4xl text-indigo-500"></i>
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800 mb-3">Welcome to Image Segmentation</h2>
+                    <p class="text-gray-500 mb-6 max-w-md mx-auto">
+                        Upload an image to automatically segment it into distinct regions using K-means clustering.
+                        All experiments are tracked with MLflow.
+                    </p>
+                    
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-2xl mx-auto">
+                        <div class="bg-gray-50 p-4 rounded-xl">
+                            <i class="fas fa-image text-2xl text-blue-500 mb-2"></i>
+                            <p class="text-sm text-gray-600">Any Image</p>
+                        </div>
+                        <div class="bg-gray-50 p-4 rounded-xl">
+                            <i class="fas fa-cogs text-2xl text-purple-500 mb-2"></i>
+                            <p class="text-sm text-gray-600">K-Means</p>
+                        </div>
+                        <div class="bg-gray-50 p-4 rounded-xl">
+                            <i class="fas fa-chart-bar text-2xl text-green-500 mb-2"></i>
+                            <p class="text-sm text-gray-600">Metrics</p>
+                        </div>
+                        <div class="bg-gray-50 p-4 rounded-xl">
+                            <i class="fas fa-save text-2xl text-orange-500 mb-2"></i>
+                            <p class="text-sm text-gray-600">Save Models</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+    
+    <!-- Footer -->
+    <footer class="bg-gray-800 text-white py-6 mt-12">
+        <div class="container mx-auto px-6 text-center">
+            <p class="text-gray-400 text-sm">
+                Image Segmentation Tool | K-Means Clustering with MLflow Tracking
+            </p>
+            <p class="text-gray-500 text-xs mt-2">
+                Built with Flask, scikit-learn, and MLflow
+            </p>
+        </div>
+    </footer>
+
+    <script>
+        // =====================================================================
+        // GLOBAL STATE
+        // =====================================================================
+        let currentImageData = null;
+        let hasModel = false;
+        let mlflowAvailable = false;
+        
+        // =====================================================================
+        // DOM ELEMENTS
+        // =====================================================================
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const previewContainer = document.getElementById('previewContainer');
+        const previewImage = document.getElementById('previewImage');
+        const imageInfo = document.getElementById('imageInfo');
+        const nClusters = document.getElementById('nClusters');
+        const nClustersValue = document.getElementById('nClustersValue');
+        const segmentBtn = document.getElementById('segmentBtn');
+        const findOptimalKBtn = document.getElementById('findOptimalKBtn');
+        const saveModelBtn = document.getElementById('saveModelBtn');
+        const trackMlflowCheckbox = document.getElementById('trackMlflow');
+        
+        const loadingSection = document.getElementById('loadingSection');
+        const resultsSection = document.getElementById('resultsSection');
+        const welcomeSection = document.getElementById('welcomeSection');
+        const optimalKSection = document.getElementById('optimalKSection');
+        
+        // =====================================================================
+        // INITIALIZATION
+        // =====================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadSavedModels();
+            checkMlflowStatus();
+        });
+        
+        // =====================================================================
+        // MLFLOW STATUS CHECK
+        // =====================================================================
+        async function checkMlflowStatus() {
+            try {
+                const response = await fetch('/api/mlflow/status');
+                const data = await response.json();
+                
+                mlflowAvailable = data.mlflow_available;
+                const statusEl = document.getElementById('mlflowStatus');
+                
+                if (mlflowAvailable) {
+                    statusEl.textContent = 'Available';
+                    statusEl.className = 'ml-2 text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700';
+                    trackMlflowCheckbox.disabled = false;
+                } else {
+                    statusEl.textContent = 'Not Installed';
+                    statusEl.className = 'ml-2 text-xs px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700';
+                    trackMlflowCheckbox.checked = false;
+                    trackMlflowCheckbox.disabled = true;
+                }
+            } catch (error) {
+                console.error('Error checking MLflow status:', error);
+                document.getElementById('mlflowStatus').textContent = 'Error';
+            }
+        }
+        
+        async function viewMlflowRuns() {
+            try {
+                const response = await fetch('/api/mlflow/runs');
+                const data = await response.json();
+                
+                if (data.success && data.runs.length > 0) {
+                    let message = `Total Runs: ${data.total_runs}\n\nRecent Runs:\n`;
+                    data.runs.slice(0, 5).forEach((run, i) => {
+                        message += `\n${i+1}. K=${run.params.n_clusters || '?'}, Silhouette=${run.metrics.silhouette_score || '?'}`;
+                    });
+                    alert(message);
+                } else {
+                    alert('No MLflow runs found. Run a segmentation with MLflow tracking enabled.');
+                }
+            } catch (error) {
+                alert('Error fetching MLflow runs: ' + error.message);
+            }
+        }
+        
+        // =====================================================================
+        // FILE UPLOAD HANDLING
+        // =====================================================================
+        dropZone.addEventListener('click', () => fileInput.click());
+        
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+        
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+        
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) {
+                handleImageFile(file);
+            }
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files[0]) {
+                handleImageFile(e.target.files[0]);
+            }
+        });
+        
+        function handleImageFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                currentImageData = e.target.result;
+                previewImage.src = currentImageData;
+                previewContainer.classList.remove('hidden');
+                
+                // Get image dimensions
+                const img = new Image();
+                img.onload = () => {
+                    imageInfo.textContent = `${img.width} × ${img.height} px | ${(file.size / 1024).toFixed(1)} KB`;
+                };
+                img.src = currentImageData;
+                
+                enableButtons();
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        function enableButtons() {
+            segmentBtn.disabled = false;
+            findOptimalKBtn.disabled = false;
+        }
+        
+        // =====================================================================
+        // SKLEARN SAMPLE IMAGES
+        // =====================================================================
+        async function loadSklearnImage(name) {
+            showLoading(true);
+            
+            try {
+                const response = await fetch(`/api/sample-images/${name}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    currentImageData = 'data:image/png;base64,' + data.image;
+                    previewImage.src = currentImageData;
+                    previewContainer.classList.remove('hidden');
+                    imageInfo.textContent = `sklearn sample: ${name}`;
+                    enableButtons();
+                } else {
+                    alert('Error loading sample image: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        // =====================================================================
+        // SLIDER UPDATE
+        // =====================================================================
+        nClusters.addEventListener('input', () => {
+            nClustersValue.textContent = nClusters.value;
+        });
+        
+        // =====================================================================
+        // SEGMENTATION
+        // =====================================================================
+        segmentBtn.addEventListener('click', async () => {
+            if (!currentImageData) return;
+            
+            showLoading(true);
+            hideAllResults();
+            
+            // Get the checkbox value properly
+            const shouldTrackMlflow = trackMlflowCheckbox.checked && mlflowAvailable;
+            
+            console.log('Sending segmentation request:', {
+                n_clusters: parseInt(nClusters.value),
+                preprocessing: document.getElementById('preprocessing').value,
+                track_mlflow: shouldTrackMlflow
+            });
+            
+            try {
+                const response = await fetch('/api/segment', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        image: currentImageData,
+                        n_clusters: parseInt(nClusters.value),
+                        preprocessing: document.getElementById('preprocessing').value,
+                        track_mlflow: shouldTrackMlflow
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayResults(data);
+                    hasModel = true;
+                    saveModelBtn.disabled = false;
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        });
+        
+        // =====================================================================
+        // FIND OPTIMAL K
+        // =====================================================================
+        findOptimalKBtn.addEventListener('click', async () => {
+            if (!currentImageData) return;
+            
+            showLoading(true);
+            hideAllResults();
+            
+            try {
+                const response = await fetch('/api/find-optimal-k', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        image: currentImageData,
+                        k_min: 2,
+                        k_max: 10
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayOptimalKResults(data);
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        });
+        
+        // =====================================================================
+        // MODEL MANAGEMENT
+        // =====================================================================
+        saveModelBtn.addEventListener('click', async () => {
+            const name = prompt('Enter model name:', `model_${Date.now()}`);
+            if (!name) return;
+            
+            try {
+                const response = await fetch('/api/models/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert('Model saved successfully!');
+                    loadSavedModels();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        });
+        
+        async function loadSavedModels() {
+            try {
+                const response = await fetch('/api/models');
+                const data = await response.json();
+                
+                const container = document.getElementById('savedModelsList');
+                
+                if (data.success && data.models.length > 0) {
+                    container.innerHTML = data.models.map(m => `
+                        <div class="flex items-center justify-between bg-gray-50 p-2 rounded-lg">
+                            <div>
+                                <p class="font-medium text-gray-700">${m.name}</p>
+                                <p class="text-xs text-gray-400">${m.size_kb} KB</p>
+                            </div>
+                            <div class="space-x-1">
+                                <button onclick="loadModel('${m.filename}')" 
+                                        class="text-indigo-600 hover:text-indigo-800 px-2 py-1">
+                                    <i class="fas fa-download"></i>
+                                </button>
+                                <button onclick="deleteModel('${m.filename}')"
+                                        class="text-red-500 hover:text-red-700 px-2 py-1">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    container.innerHTML = '<p class="text-gray-400 text-center py-2">No saved models</p>';
+                }
+            } catch (error) {
+                console.error('Error loading models:', error);
+            }
+        }
+        
+        async function loadModel(filename) {
+            try {
+                const response = await fetch('/api/models/load', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    alert(`Model loaded! K=${data.model_info.n_clusters}`);
+                    nClusters.value = data.model_info.n_clusters;
+                    nClustersValue.textContent = data.model_info.n_clusters;
+                    hasModel = true;
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+        
+        async function deleteModel(filename) {
+            if (!confirm(`Delete model "${filename}"?`)) return;
+            
+            try {
+                const response = await fetch(`/api/models/${filename}`, {
+                    method: 'DELETE'
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    loadSavedModels();
+                } else {
+                    alert('Error: ' + data.error);
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+        
+        // =====================================================================
+        // DISPLAY FUNCTIONS
+        // =====================================================================
+        function showLoading(show) {
+            loadingSection.classList.toggle('hidden', !show);
+            if (show) {
+                welcomeSection.classList.add('hidden');
+            }
+        }
+        
+        function hideAllResults() {
+            resultsSection.classList.add('hidden');
+            optimalKSection.classList.add('hidden');
+            welcomeSection.classList.add('hidden');
+        }
+        
+        function displayResults(data) {
+            resultsSection.classList.remove('hidden');
+            
+            // Update metrics
+            document.getElementById('metricSilhouette').textContent = data.metrics.silhouette_score;
+            document.getElementById('metricDaviesBouldin').textContent = data.metrics.davies_bouldin_index;
+            document.getElementById('metricCalinski').textContent = data.metrics.calinski_harabasz_score;
+            document.getElementById('metricSegments').textContent = data.n_clusters;
+            
+            // Update images
+            document.getElementById('resultOriginal').src = 'data:image/png;base64,' + data.original_image;
+            document.getElementById('resultSegmented').src = 'data:image/png;base64,' + data.segmented_image;
+            document.getElementById('resultVisualization').src = 'data:image/png;base64,' + data.visualization;
+            
+            // Update cluster colors
+            const colorsContainer = document.getElementById('clusterColorsContainer');
+            colorsContainer.innerHTML = data.cluster_colors.map((color, i) => `
+                <div class="flex items-center space-x-2">
+                    <div class="color-swatch" style="background: rgb(${color[0]}, ${color[1]}, ${color[2]})"></div>
+                    <span class="text-xs text-gray-600">Segment ${i}</span>
+                </div>
+            `).join('');
+            
+            // Update distribution
+            const distContainer = document.getElementById('segmentDistribution');
+            const percs = data.metrics.segment_percentages;
+            distContainer.innerHTML = Object.entries(percs).map(([seg, pct]) => `
+                <div class="flex items-center">
+                    <span class="text-xs text-gray-600 w-20">${seg.replace('_', ' ')}</span>
+                    <div class="progress-bar flex-1 mx-2">
+                        <div class="progress-bar-fill bg-indigo-500" style="width: ${pct}%"></div>
+                    </div>
+                    <span class="text-xs font-medium text-gray-700 w-12 text-right">${pct}%</span>
+                </div>
+            `).join('');
+            
+            // MLflow info - show based on tracking status
+            const mlflowInfoEl = document.getElementById('mlflowInfo');
+            const mlflowNotTrackedEl = document.getElementById('mlflowNotTracked');
+            
+            if (data.mlflow_tracked && data.mlflow_run_id) {
+                mlflowInfoEl.classList.remove('hidden');
+                mlflowNotTrackedEl.classList.add('hidden');
+                document.getElementById('mlflowRunId').textContent = data.mlflow_run_id;
+            } else {
+                mlflowInfoEl.classList.add('hidden');
+                if (!data.mlflow_available) {
+                    mlflowNotTrackedEl.innerHTML = `
+                        <p class="text-xs text-yellow-600">
+                            <i class="fas fa-exclamation-triangle mr-1"></i>
+                            MLflow is not installed. Install with: pip install mlflow
+                        </p>
+                    `;
+                }
+                mlflowNotTrackedEl.classList.remove('hidden');
+            }
+        }
+        
+        function displayOptimalKResults(data) {
+            optimalKSection.classList.remove('hidden');
+            
+            const container = document.getElementById('optimalKResults');
+            
+            let html = `
+                <div class="bg-green-100 border border-green-300 text-green-800 px-4 py-3 rounded-lg mb-4 flex items-center">
+                    <i class="fas fa-check-circle mr-2"></i>
+                    <span><strong>Recommended K: ${data.best_k}</strong> (highest silhouette score)</span>
+                </div>
+                
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b bg-gray-50">
+                                <th class="text-left py-3 px-4 font-medium">K</th>
+                                <th class="text-left py-3 px-4 font-medium">Silhouette ↑</th>
+                                <th class="text-left py-3 px-4 font-medium">Davies-Bouldin ↓</th>
+                                <th class="text-left py-3 px-4 font-medium">Calinski-Harabasz ↑</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            
+            for (const [k, metrics] of Object.entries(data.results)) {
+                const isBest = parseInt(k) === data.best_k;
+                html += `
+                    <tr class="${isBest ? 'bg-green-50 font-bold' : ''} border-b hover:bg-gray-50">
+                        <td class="py-3 px-4">${k} ${isBest ? '⭐' : ''}</td>
+                        <td class="py-3 px-4">${metrics.silhouette}</td>
+                        <td class="py-3 px-4">${metrics.davies_bouldin}</td>
+                        <td class="py-3 px-4">${metrics.calinski_harabasz}</td>
+                    </tr>
+                `;
+            }
+            
+            html += '</tbody></table></div>';
+            container.innerHTML = html;
+            
+            // Update slider
+            nClusters.value = data.best_k;
+            nClustersValue.textContent = data.best_k;
+        }
+    </script>
+</body>
+</html>

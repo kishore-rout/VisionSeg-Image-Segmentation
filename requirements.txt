@@ -1,0 +1,25 @@
+# Image Segmentation Flask App Requirements
+# ==========================================
+
+# Web Framework
+flask>=2.0.0
+werkzeug>=2.0.0
+
+# Machine Learning
+scikit-learn>=1.0.0
+numpy>=1.21.0
+
+# Image Processing
+pillow>=9.0.0
+
+# MLflow Tracking
+mlflow>=2.0.0
+
+# Model Persistence
+joblib>=1.1.0
+
+# Visualization
+matplotlib>=3.5.0
+
+# Optional: For better performance
+# scipy>=1.7.0
